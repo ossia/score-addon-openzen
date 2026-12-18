@@ -84,19 +84,21 @@ else()
   )
 endif()
 
-# Classic Bluetooth (RFCOMM) support. Needs libbluetooth on Linux, IOBluetooth
-# on macOS, bthprops on Windows.
+# Classic Bluetooth (RFCOMM) support. Needs the libbluetooth headers on Linux
+# (the library itself is dlopen'd when present, so score still starts without
+# BlueZ), IOBluetooth on macOS, bthprops on Windows.
 set(OPENZEN_BLUETOOTH 0)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  find_library(OPENZEN_LIBBLUETOOTH NAMES bluetooth)
-  if(OPENZEN_LIBBLUETOOTH)
+  find_path(OPENZEN_LIBBLUETOOTH_INCLUDE_DIR NAMES bluetooth/bluetooth.h)
+  if(OPENZEN_LIBBLUETOOTH_INCLUDE_DIR)
     set(OPENZEN_BLUETOOTH 1)
     list(APPEND OPENZEN_SRCS
       "${OPENZEN_ROOT}/src/utility/bluetooth-serial-port/linux/BTSerialPortBinding.cc"
       "${OPENZEN_ROOT}/src/utility/bluetooth-serial-port/linux/DeviceINQ.cc"
+      "${OPENZEN_ROOT}/src/utility/bluetooth-serial-port/linux/LibBluetooth.cc"
     )
   else()
-    message(STATUS "score-addon-openzen: libbluetooth not found, building without Bluetooth support")
+    message(STATUS "score-addon-openzen: libbluetooth headers not found, building without Bluetooth support")
   endif()
 elseif(WIN32)
   set(OPENZEN_BLUETOOTH 1)
@@ -136,6 +138,13 @@ target_include_directories(score_openzen SYSTEM
     "${OPENZEN_GSL}/include"
     "${OPENZEN_EXPECTED}/include"
 )
+
+# The BlueZ headers need not be in the compiler's default search path
+# (sysroot, private prefix).
+if(OPENZEN_BLUETOOTH AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_include_directories(score_openzen SYSTEM
+    PRIVATE "${OPENZEN_LIBBLUETOOTH_INCLUDE_DIR}")
+endif()
 
 target_compile_definitions(score_openzen
   PUBLIC
@@ -188,7 +197,6 @@ target_link_libraries(score_openzen
     $<$<PLATFORM_ID:Linux>:atomic>
     $<$<PLATFORM_ID:Linux>:dl>
     $<$<PLATFORM_ID:Linux>:rt>
-    $<$<BOOL:${OPENZEN_BLUETOOTH}>:${OPENZEN_LIBBLUETOOTH}>
 )
 
 if(WIN32)
